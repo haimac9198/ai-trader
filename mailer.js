@@ -8,7 +8,7 @@ const resend = new Resend(process.env.RESEND_API_KEY);
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 const WATCHLIST = ['AAPL', 'TSLA', 'NVDA', 'MSFT', 'AMZN'];
-const RECIPIENTS = ['haimac9198@gmail.com'];
+const RECIPIENTS = ['haimac9198@gmail.com', 'Fati.hasan.waa@gmail.com'];
 
 function formatPrice(n) {
   if (!n) return 'N/A';
