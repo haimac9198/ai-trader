@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>TradeIQ — AI Stock Analyzer</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Segoe UI', sans-serif; background: #080c14; color: #e0e6f0; min-height: 100vh; }
+
+    header { text-align: center; padding: 40px 20px 20px; }
+    header h1 { font-size: 2.6rem; font-weight: 800; background: linear-gradient(135deg,#00d4aa,#0099ff); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+    header p { color: #6b7a99; margin-top: 8px; }
+
+    .tabs { display: flex; justify-content: center; gap: 8px; margin: 20px 0; flex-wrap: wrap; padding: 0 20px; }
+    .tab { padding: 10px 22px; border-radius: 100px; border: 1px solid #1e2d45; background: transparent; color: #6b7a99; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    .tab.active { background: linear-gradient(135deg,#00d4aa,#0099ff); border-color: transparent; color: #fff; }
+    .tab:hover:not(.active) { border-color: #00d4aa; color: #00d4aa; }
+
+    .container { max-width: 780px; margin: 0 auto; padding: 0 20px 60px; }
+    .page { display: none; }
+    .page.active { display: block; }
+
+    /* Search box */
+    .search-box { background: #0f1623; border: 1px solid #1e2d45; border-radius: 16px; padding: 24px; margin-bottom: 20px; }
+    .search-row { display: flex; gap: 12px; }
+    input[type=text] { flex: 1; background: #080c14; border: 1px solid #1e2d45; border-radius: 10px; color: #e0e6f0; font-size: 1.1rem; padding: 14px 18px; outline: none; text-transform: uppercase; transition: border 0.2s; letter-spacing: 2px; font-weight: 700; }
+    input[type=text]:focus { border-color: #00d4aa; }
+    input[type=text]::placeholder { color: #3a4a66; letter-spacing: 0; font-weight: 400; text-transform: none; }
+    .btn { padding: 14px 24px; background: linear-gradient(135deg,#00d4aa,#0099ff); border: none; border-radius: 10px; color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; transition: opacity 0.2s; white-space: nowrap; }
+    .btn:hover { opacity: 0.9; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-outline { background: transparent; border: 1px solid #1e2d45; color: #6b7a99; }
+    .btn-outline:hover { border-color: #00d4aa; color: #00d4aa; opacity: 1; }
+
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+    .chip { background: #1e2d45; border: none; border-radius: 100px; color: #8a9bbf; font-size: 0.85rem; padding: 6px 14px; cursor: pointer; transition: all 0.2s; font-weight: 600; letter-spacing: 1px; }
+    .chip:hover { background: #00d4aa22; color: #00d4aa; }
+
+    /* Loading */
+    .loading { text-align: center; padding: 40px; color: #6b7a99; display: none; }
+    .spinner { width: 40px; height: 40px; border: 3px solid #1e2d45; border-top-color: #00d4aa; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 16px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Error */
+    .error { background: #1a0a0a; border: 1px solid #ff4d6d; border-radius: 14px; padding: 20px; color: #fca5a5; text-align: center; display: none; margin-bottom: 16px; }
+
+    /* Cards */
+    .card { background: #0f1623; border: 1px solid #1e2d45; border-radius: 14px; padding: 22px; margin-bottom: 16px; }
+    .card h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: #00d4aa; margin-bottom: 12px; }
+    .card p { color: #b0bcd4; font-size: 0.95rem; line-height: 1.6; }
+
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    @media(max-width:600px){ .grid2{grid-template-columns:1fr;} .search-row{flex-direction:column;} }
+
+    /* Stock header */
+    .stock-header { background: #0f1623; border: 1px solid #1e2d45; border-radius: 16px; padding: 24px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
+    .stock-name h2 { font-size: 1.5rem; font-weight: 800; }
+    .stock-name span { color: #6b7a99; font-size: 0.85rem; }
+    .stock-price { text-align: right; }
+    .stock-price .price { font-size: 1.8rem; font-weight: 800; }
+    .stock-price .change { font-size: 0.95rem; font-weight: 600; margin-top: 4px; }
+    .positive { color: #00d4aa; }
+    .negative { color: #ff4d6d; }
+
+    /* Verdict */
+    .verdict-banner { border-radius: 16px; padding: 24px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
+    .verdict-banner.strong-buy  { background: #003d2e; border: 1px solid #00d4aa; }
+    .verdict-banner.buy         { background: #002d22; border: 1px solid #00a882; }
+    .verdict-banner.hold        { background: #2d2a00; border: 1px solid #f0b400; }
+    .verdict-banner.sell        { background: #2d0a00; border: 1px solid #ff6b35; }
+    .verdict-banner.strong-sell { background: #2d0010; border: 1px solid #ff4d6d; }
+    .verdict-left .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: #6b7a99; margin-bottom: 6px; }
+    .verdict-left .verdict-text { font-size: 1.6rem; font-weight: 800; }
+    .verdict-left .summary { color: #ccc; margin-top: 6px; font-size: 0.92rem; max-width: 400px; }
+    .score-circle { width: 72px; height: 72px; border-radius: 50%; background: rgba(255,255,255,0.05); display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0; }
+    .score-circle .num { font-size: 1.6rem; font-weight: 800; }
+    .score-circle .out { font-size: 0.7rem; color: #6b7a99; }
+
+    /* Stats */
+    .stats-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin-bottom: 16px; }
+    @media(max-width:500px){ .stats-grid{grid-template-columns:1fr 1fr;} }
+    .stat { background: #0f1623; border: 1px solid #1e2d45; border-radius: 12px; padding: 14px; text-align: center; }
+    .stat .stat-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px; color: #6b7a99; margin-bottom: 6px; }
+    .stat .stat-value { font-size: 1rem; font-weight: 700; }
+
+    /* Pros/cons */
+    .pros-cons { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    @media(max-width:600px){ .pros-cons{grid-template-columns:1fr;} }
+    .pro-card { background: #0f1623; border: 1px solid #00d4aa33; border-radius: 14px; padding: 20px; }
+    .con-card { background: #0f1623; border: 1px solid #ff4d6d33; border-radius: 14px; padding: 20px; }
+    .pro-card h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: #00d4aa; margin-bottom: 10px; }
+    .con-card h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: #ff4d6d; margin-bottom: 10px; }
+    .pro-card li, .con-card li { color: #b0bcd4; font-size: 0.9rem; line-height: 1.5; margin-bottom: 6px; margin-left: 16px; }
+
+    /* Watchlist */
+    .watchlist-empty { text-align: center; padding: 60px 20px; color: #3a4a66; }
+    .watchlist-empty p { margin-top: 12px; font-size: 1rem; }
+    .watchlist-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media(max-width:600px){ .watchlist-grid{grid-template-columns:1fr;} }
+    .watch-card { background: #0f1623; border: 1px solid #1e2d45; border-radius: 14px; padding: 18px; cursor: pointer; transition: border-color 0.2s; position: relative; }
+    .watch-card:hover { border-color: #00d4aa; }
+    .watch-card .wc-top { display: flex; justify-content: space-between; align-items: flex-start; }
+    .watch-card .wc-ticker { font-size: 1.2rem; font-weight: 800; }
+    .watch-card .wc-name { color: #6b7a99; font-size: 0.8rem; margin-top: 2px; }
+    .watch-card .wc-price { font-size: 1.2rem; font-weight: 700; text-align: right; }
+    .watch-card .wc-change { font-size: 0.85rem; font-weight: 600; }
+    .watch-card .wc-verdict { margin-top: 12px; display: inline-block; padding: 4px 12px; border-radius: 100px; font-size: 0.8rem; font-weight: 700; }
+    .remove-btn { position: absolute; top: 12px; right: 12px; background: none; border: none; color: #3a4a66; cursor: pointer; font-size: 1rem; transition: color 0.2s; }
+    .remove-btn:hover { color: #ff4d6d; }
+    .add-watch-btn { margin-top: 8px; width: 100%; padding: 10px; background: transparent; border: 1px dashed #1e2d45; border-radius: 10px; color: #3a4a66; font-size: 0.9rem; cursor: pointer; transition: all 0.2s; }
+    .add-watch-btn:hover { border-color: #00d4aa; color: #00d4aa; }
+
+    /* News */
+    .news-item { background: #0f1623; border: 1px solid #1e2d45; border-radius: 12px; padding: 16px; margin-bottom: 10px; text-decoration: none; display: block; transition: border-color 0.2s; }
+    .news-item:hover { border-color: #00d4aa; }
+    .news-item .news-title { color: #e0e6f0; font-size: 0.95rem; font-weight: 600; line-height: 1.4; }
+    .news-item .news-meta { color: #6b7a99; font-size: 0.8rem; margin-top: 6px; }
+
+    /* Compare */
+    .compare-result { background: #0f1623; border: 1px solid #1e2d45; border-radius: 16px; padding: 24px; margin-bottom: 16px; }
+    .winner-banner { background: linear-gradient(135deg,#00d4aa22,#0099ff22); border: 1px solid #00d4aa; border-radius: 12px; padding: 16px; text-align: center; margin-bottom: 20px; }
+    .winner-banner .winner-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: #6b7a99; }
+    .winner-banner .winner-ticker { font-size: 2rem; font-weight: 800; background: linear-gradient(135deg,#00d4aa,#0099ff); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+    .winner-banner .winner-reason { color: #b0bcd4; font-size: 0.9rem; margin-top: 8px; line-height: 1.5; }
+    .compare-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media(max-width:600px){ .compare-cards{grid-template-columns:1fr;} }
+    .compare-stock { background: #080c14; border: 1px solid #1e2d45; border-radius: 12px; padding: 18px; }
+    .compare-stock.is-winner { border-color: #00d4aa; }
+    .compare-stock h3 { font-size: 1.1rem; font-weight: 800; margin-bottom: 4px; }
+    .compare-stock .cs-name { color: #6b7a99; font-size: 0.8rem; margin-bottom: 12px; }
+    .compare-stock .cs-price { font-size: 1.3rem; font-weight: 700; margin-bottom: 8px; }
+
+    .disclaimer { text-align: center; color: #3a4a66; font-size: 0.75rem; margin-top: 20px; }
+
+    /* Chart */
+    .chart-wrap { background: #0f1623; border: 1px solid #1e2d45; border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+    .chart-wrap h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: #00d4aa; margin-bottom: 16px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>TradeIQ</h1>
+  <p>AI-powered stock analysis</p>
+</header>
+
+<div class="tabs">
+  <button class="tab active" onclick="showTab('analyze')">Analyze</button>
+  <button class="tab" onclick="showTab('watchlist')">Watchlist</button>
+  <button class="tab" onclick="showTab('compare')">Compare</button>
+</div>
+
+<div class="container">
+
+  <!-- ANALYZE PAGE -->
+  <div class="page active" id="page-analyze">
+    <div class="search-box">
+      <div class="search-row">
+        <input type="text" id="tickerInput" placeholder="Enter a ticker e.g. AAPL" maxlength="10"/>
+        <button class="btn" onclick="analyze()">Analyze</button>
+      </div>
+      <div class="chips">
+        <button class="chip" onclick="quickSearch('AAPL')">AAPL</button>
+        <button class="chip" onclick="quickSearch('TSLA')">TSLA</button>
+        <button class="chip" onclick="quickSearch('NVDA')">NVDA</button>
+        <button class="chip" onclick="quickSearch('MSFT')">MSFT</button>
+        <button class="chip" onclick="quickSearch('AMZN')">AMZN</button>
+      </div>
+    </div>
+
+    <div class="loading" id="loading"><div class="spinner"></div><p>Analyzing stock data...</p></div>
+    <div class="error" id="error"></div>
+
+    <div id="results" style="display:none;">
+
+      <div class="stock-header">
+        <div class="stock-name">
+          <h2 id="stockName"></h2>
+          <span id="stockTicker"></span> &nbsp;·&nbsp; <span id="stockSector"></span>
+        </div>
+        <div class="stock-price">
+          <div class="price" id="stockPrice"></div>
+          <div class="change" id="stockChange"></div>
+        </div>
+      </div>
+
+      <div class="verdict-banner" id="verdictBanner">
+        <div class="verdict-left">
+          <div class="label">AI Verdict</div>
+          <div class="verdict-text" id="verdictText"></div>
+          <div class="summary" id="verdictSummary"></div>
+        </div>
+        <div class="score-circle">
+          <div class="num" id="scoreNum"></div>
+          <div class="out">/ 10</div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
+        <button class="btn btn-outline" id="addWatchBtn" onclick="addToWatchlist()">+ Add to Watchlist</button>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat"><div class="stat-label">52W High</div><div class="stat-value" id="high52"></div></div>
+        <div class="stat"><div class="stat-label">52W Low</div><div class="stat-value" id="low52"></div></div>
+        <div class="stat"><div class="stat-label">P/E Ratio</div><div class="stat-value" id="pe"></div></div>
+        <div class="stat"><div class="stat-label">Market Cap</div><div class="stat-value" id="marketCap"></div></div>
+        <div class="stat"><div class="stat-label">Risk Level</div><div class="stat-value" id="riskLevel"></div></div>
+        <div class="stat"><div class="stat-label">Target Price</div><div class="stat-value" id="targetPrice"></div></div>
+      </div>
+
+      <div class="chart-wrap">
+        <h3>30-Day Price Chart</h3>
+        <canvas id="priceChart" height="100"></canvas>
+      </div>
+
+      <div class="grid2">
+        <div class="card"><h3>Analysis</h3><p id="analysis"></p></div>
+        <div class="card"><h3>Time Horizon</h3><p id="timeHorizon"></p></div>
+      </div>
+
+      <div class="pros-cons">
+        <div class="pro-card"><h3>Pros</h3><ul id="pros"></ul></div>
+        <div class="con-card"><h3>Cons</h3><ul id="cons"></ul></div>
+      </div>
+
+      <div class="card">
+        <h3>Latest News</h3>
+        <div id="newsContainer"><p style="color:#6b7a99">Loading news...</p></div>
+      </div>
+
+      <p class="disclaimer">Not financial advice. For educational purposes only.</p>
+    </div>
+  </div>
+
+  <!-- WATCHLIST PAGE -->
+  <div class="page" id="page-watchlist">
+    <div id="watchlistContent"></div>
+  </div>
+
+  <!-- COMPARE PAGE -->
+  <div class="page" id="page-compare">
+    <div class="search-box">
+      <div class="search-row">
+        <input type="text" id="compare1" placeholder="Ticker 1 e.g. AAPL" maxlength="10"/>
+        <input type="text" id="compare2" placeholder="Ticker 2 e.g. TSLA" maxlength="10"/>
+        <button class="btn" onclick="compareStocks()">Compare</button>
+      </div>
+    </div>
+    <div class="loading" id="compareLoading"><div class="spinner"></div><p>Comparing stocks...</p></div>
+    <div class="error" id="compareError"></div>
+    <div id="compareResults" style="display:none;"></div>
+  </div>
+
+</div>
+
+<script>
+  let currentStock = null;
+  let chartInstance = null;
+
+  // ── Helpers ──────────────────────────────────────────────
+  function fp(n) {
+    if (!n) return 'N/A';
+    return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function fc(n) {
+    if (!n) return 'N/A';
+    if (n >= 1e12) return '$' + (n/1e12).toFixed(2) + 'T';
+    if (n >= 1e9)  return '$' + (n/1e9).toFixed(2) + 'B';
+    return '$' + (n/1e6).toFixed(2) + 'M';
+  }
+  function verdictClass(v) {
+    const m = { 'Strong Buy':'strong-buy','Buy':'buy','Hold':'hold','Sell':'sell','Strong Sell':'strong-sell' };
+    return m[v] || 'hold';
+  }
+  function verdictColor(v) {
+    if (v==='Strong Buy') return '#00d4aa';
+    if (v==='Buy') return '#00a882';
+    if (v==='Hold') return '#f0b400';
+    if (v==='Sell') return '#ff6b35';
+    return '#ff4d6d';
+  }
+  function riskColor(r) {
+    if (r==='Low') return '#00d4aa';
+    if (r==='Medium') return '#f0b400';
+    return '#ff4d6d';
+  }
+  function timeAgo(ts) {
+    if (!ts) return '';
+    const d = Math.floor((Date.now()/1000 - ts) / 3600);
+    if (d < 1) return 'Just now';
+    if (d === 1) return '1 hour ago';
+    if (d < 24) return d + ' hours ago';
+    return Math.floor(d/24) + 'd ago';
+  }
+
+  // ── Tabs ──────────────────────────────────────────────────
+  function showTab(tab) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    event.target.classList.add('active');
+    document.getElementById('page-' + tab).classList.add('active');
+    if (tab === 'watchlist') renderWatchlist();
+  }
+
+  // ── Quick search ──────────────────────────────────────────
+  function quickSearch(t) {
+    document.getElementById('tickerInput').value = t;
+    analyze();
+  }
+
+  // ── Analyze ───────────────────────────────────────────────
+  async function analyze() {
+    const ticker = document.getElementById('tickerInput').value.trim();
+    if (!ticker) return;
+
+    document.getElementById('loading').style.display = 'block';
+    document.getElementById('results').style.display = 'none';
+    document.getElementById('error').style.display = 'none';
+
+    try {
+      const res = await fetch('/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticker }),
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+
+      currentStock = data;
+      const { stock, analysis } = data;
+
+      document.getElementById('stockName').textContent = stock.name || stock.ticker;
+      document.getElementById('stockTicker').textContent = stock.ticker;
+      document.getElementById('stockSector').textContent = stock.sector || stock.industry || '';
+      document.getElementById('stockPrice').textContent = fp(stock.price);
+
+      const change = parseFloat(stock.change);
+      const cel = document.getElementById('stockChange');
+      cel.textContent = (change >= 0 ? '+' : '') + change + '% today';
+      cel.className = 'change ' + (change >= 0 ? 'positive' : 'negative');
+
+      const banner = document.getElementById('verdictBanner');
+      banner.className = 'verdict-banner ' + verdictClass(analysis.verdict);
+      document.getElementById('verdictText').textContent = analysis.verdict;
+      document.getElementById('verdictSummary').textContent = analysis.summary;
+      document.getElementById('scoreNum').textContent = analysis.score;
+
+      document.getElementById('high52').textContent = fp(stock.high52);
+      document.getElementById('low52').textContent = fp(stock.low52);
+      document.getElementById('pe').textContent = stock.pe || 'N/A';
+      document.getElementById('marketCap').textContent = fc(stock.marketCap);
+      document.getElementById('targetPrice').textContent = fp(stock.targetPrice);
+
+      const rel = document.getElementById('riskLevel');
+      rel.textContent = analysis.risk_level;
+      rel.style.color = riskColor(analysis.risk_level);
+
+      document.getElementById('analysis').textContent = analysis.analysis;
+      document.getElementById('timeHorizon').textContent = analysis.time_horizon;
+      document.getElementById('pros').innerHTML = analysis.pros.map(p => `<li>${p}</li>`).join('');
+      document.getElementById('cons').innerHTML = analysis.cons.map(c => `<li>${c}</li>`).join('');
+
+      // Update watchlist button
+      const wl = getWatchlist();
+      document.getElementById('addWatchBtn').textContent = wl.find(w => w.ticker === stock.ticker) ? '✓ In Watchlist' : '+ Add to Watchlist';
+
+      document.getElementById('loading').style.display = 'none';
+      document.getElementById('results').style.display = 'block';
+
+      // Load chart and news in parallel
+      loadChart(stock.ticker);
+      loadNews(stock.ticker);
+
+    } catch (err) {
+      document.getElementById('loading').style.display = 'none';
+      const el = document.getElementById('error');
+      el.textContent = err.message || 'Something went wrong.';
+      el.style.display = 'block';
+    }
+  }
+
+  // ── Chart ─────────────────────────────────────────────────
+  async function loadChart(ticker) {
+    try {
+      const res = await fetch('/chart/' + ticker);
+      const data = await res.json();
+      if (chartInstance) chartInstance.destroy();
+      const ctx = document.getElementById('priceChart').getContext('2d');
+      const labels = data.map(d => new Date(d.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+      const prices = data.map(d => d.close);
+      const isUp = prices[prices.length-1] >= prices[0];
+      const color = isUp ? '#00d4aa' : '#ff4d6d';
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            data: prices,
+            borderColor: color,
+            backgroundColor: color + '15',
+            fill: true,
+            tension: 0.3,
+            pointRadius: 0,
+            borderWidth: 2,
+          }]
+        },
+        options: {
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: '#6b7a99', maxTicksLimit: 6 }, grid: { color: '#1e2d45' } },
+            y: { ticks: { color: '#6b7a99', callback: v => '$' + v.toFixed(0) }, grid: { color: '#1e2d45' } }
+          }
+        }
+      });
+    } catch (e) {
+      console.error('Chart error:', e);
+    }
+  }
+
+  // ── News ──────────────────────────────────────────────────
+  async function loadNews(ticker) {
+    const el = document.getElementById('newsContainer');
+    try {
+      const res = await fetch('/news/' + ticker);
+      const news = await res.json();
+      if (!news.length) { el.innerHTML = '<p style="color:#6b7a99">No recent news found.</p>'; return; }
+      el.innerHTML = news.map(n => `
+        <a class="news-item" href="${n.link}" target="_blank" rel="noopener">
+          <div class="news-title">${n.title}</div>
+          <div class="news-meta">${n.publisher} · ${timeAgo(n.time)}</div>
+        </a>`).join('');
+    } catch (e) {
+      el.innerHTML = '<p style="color:#6b7a99">Could not load news.</p>';
+    }
+  }
+
+  // ── Watchlist ─────────────────────────────────────────────
+  function getWatchlist() {
+    return JSON.parse(localStorage.getItem('watchlist') || '[]');
+  }
+  function saveWatchlist(wl) {
+    localStorage.setItem('watchlist', JSON.stringify(wl));
+  }
+
+  function addToWatchlist() {
+    if (!currentStock) return;
+    const { stock, analysis } = currentStock;
+    let wl = getWatchlist();
+    if (wl.find(w => w.ticker === stock.ticker)) return;
+    wl.push({ ticker: stock.ticker, name: stock.name, price: stock.price, change: stock.change, verdict: analysis.verdict, score: analysis.score });
+    saveWatchlist(wl);
+    document.getElementById('addWatchBtn').textContent = '✓ In Watchlist';
+  }
+
+  function removeFromWatchlist(ticker, e) {
+    e.stopPropagation();
+    let wl = getWatchlist().filter(w => w.ticker !== ticker);
+    saveWatchlist(wl);
+    renderWatchlist();
+    if (currentStock?.stock?.ticker === ticker) {
+      document.getElementById('addWatchBtn').textContent = '+ Add to Watchlist';
+    }
+  }
+
+  function renderWatchlist() {
+    const wl = getWatchlist();
+    const el = document.getElementById('watchlistContent');
+    if (!wl.length) {
+      el.innerHTML = `<div class="watchlist-empty"><div style="font-size:3rem;">📈</div><p>Your watchlist is empty.<br/>Analyze a stock and click "Add to Watchlist".</p></div>`;
+      return;
+    }
+    el.innerHTML = `
+      <div class="watchlist-grid">
+        ${wl.map(w => {
+          const change = parseFloat(w.change);
+          const color = verdictColor(w.verdict);
+          return `<div class="watch-card" onclick="goAnalyze('${w.ticker}')">
+            <button class="remove-btn" onclick="removeFromWatchlist('${w.ticker}', event)">✕</button>
+            <div class="wc-top">
+              <div><div class="wc-ticker">${w.ticker}</div><div class="wc-name">${w.name || ''}</div></div>
+              <div><div class="wc-price">${fp(w.price)}</div><div class="wc-change ${change >= 0 ? 'positive' : 'negative'}">${(change >= 0 ? '+' : '') + change}%</div></div>
+            </div>
+            <span class="wc-verdict" style="background:${color}22;color:${color}">${w.verdict} · ${w.score}/10</span>
+          </div>`;
+        }).join('')}
+      </div>`;
+  }
+
+  function goAnalyze(ticker) {
+    showTabByName('analyze');
+    document.getElementById('tickerInput').value = ticker;
+    analyze();
+  }
+
+  function showTabByName(name) {
+    document.querySelectorAll('.tab').forEach((t, i) => {
+      const names = ['analyze','watchlist','compare'];
+      t.classList.toggle('active', names[i] === name);
+    });
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('page-' + name).classList.add('active');
+  }
+
+  // ── Compare ───────────────────────────────────────────────
+  async function compareStocks() {
+    const t1 = document.getElementById('compare1').value.trim();
+    const t2 = document.getElementById('compare2').value.trim();
+    if (!t1 || !t2) return;
+
+    document.getElementById('compareLoading').style.display = 'block';
+    document.getElementById('compareResults').style.display = 'none';
+    document.getElementById('compareError').style.display = 'none';
+
+    try {
+      const res = await fetch('/compare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticker1: t1, ticker2: t2 }),
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+
+      const { stock1, stock2, analysis } = data;
+      const el = document.getElementById('compareResults');
+
+      el.innerHTML = `
+        <div class="compare-result">
+          <div class="winner-banner">
+            <div class="winner-label">AI Pick</div>
+            <div class="winner-ticker">${analysis.winner}</div>
+            <div class="winner-reason">${analysis.reason}</div>
+          </div>
+          <div class="compare-cards">
+            ${renderCompareStock(stock1, analysis.stock1, analysis.winner === stock1.ticker)}
+            ${renderCompareStock(stock2, analysis.stock2, analysis.winner === stock2.ticker)}
+          </div>
+        </div>
+        <p class="disclaimer">Not financial advice. For educational purposes only.</p>`;
+
+      document.getElementById('compareLoading').style.display = 'none';
+      el.style.display = 'block';
+    } catch (err) {
+      document.getElementById('compareLoading').style.display = 'none';
+      const el = document.getElementById('compareError');
+      el.textContent = err.message || 'Something went wrong.';
+      el.style.display = 'block';
+    }
+  }
+
+  function renderCompareStock(stock, analysis, isWinner) {
+    const change = parseFloat(stock.change);
+    const color = verdictColor(analysis.verdict);
+    return `<div class="compare-stock ${isWinner ? 'is-winner' : ''}">
+      ${isWinner ? '<div style="font-size:0.75rem;color:#00d4aa;font-weight:700;margin-bottom:8px;">⭐ AI PICK</div>' : ''}
+      <h3>${stock.ticker}</h3>
+      <div class="cs-name">${stock.name || ''}</div>
+      <div class="cs-price">${fp(stock.price)} <span class="${change >= 0 ? 'positive' : 'negative'}" style="font-size:0.85rem;">${(change >= 0 ? '+' : '') + change}%</span></div>
+      <span style="background:${color}22;color:${color};padding:4px 12px;border-radius:100px;font-size:0.8rem;font-weight:700;">${analysis.verdict} · ${analysis.score}/10</span>
+      <p style="color:#b0bcd4;font-size:0.88rem;margin-top:12px;line-height:1.5;">${analysis.summary}</p>
+    </div>`;
+  }
+
+  // ── Key bindings ──────────────────────────────────────────
+  document.getElementById('tickerInput').addEventListener('keydown', e => { if (e.key === 'Enter') analyze(); });
+  document.getElementById('compare1').addEventListener('keydown', e => { if (e.key === 'Enter') compareStocks(); });
+  document.getElementById('compare2').addEventListener('keydown', e => { if (e.key === 'Enter') compareStocks(); });
+</script>
+
+</body>
+</html>
